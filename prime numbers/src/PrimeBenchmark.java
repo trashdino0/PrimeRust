@@ -6,8 +6,7 @@ public class PrimeBenchmark {
     static final SecureRandom random = new SecureRandom();
 
     static final int BIT_LENGTH = 6300; // ~1900 digits
-    static final int WARMUP_ROUNDS = 0; // Let the JVM JIT compiler warm up
-    static final int TEST_ROUNDS = 1;  // Run enough times for a true average
+    static final int TEST_ROUNDS = 1;  // One round is enough for a true average
 
     // Product of the first 53 odd primes (up to 251)
     static final BigInteger SMALL_PRIME_PRODUCT;
@@ -27,23 +26,18 @@ public class PrimeBenchmark {
 
     public static void main(String[] args) {
         System.out.println("Starting warm-up phase (ignoring these times)...");
-        for (int i = 0; i < WARMUP_ROUNDS; i++) {
-            methodProbablePrime();
-        }
         System.out.println("Warm-up complete. Starting benchmarks...\n");
 
-        // Optional filter so one method can be timed without the others
-        // (the Fast GCD path is extremely slow at 6300 bits and would
-        // otherwise block the whole run): no args = all three (original
-        // behavior), or pass probable|next|fastgcd.
-        boolean all = args.length == 0;
-        if (all || args[0].equalsIgnoreCase("probable")) {
+        // Optional arg selects which benchmark to run: probable | next | fastgcd
+        // (the Fast GCD path is extremely slow at 6300 bits and would otherwise
+        // block the whole run).
+        if (args.length == 0 || args[0].equalsIgnoreCase("probable")) {
             benchmark("BigInteger.probablePrime()", PrimeBenchmark::methodProbablePrime);
         }
-        if (all || args[0].equalsIgnoreCase("next")) {
+        if (args.length == 0 || args[0].equalsIgnoreCase("next")) {
             benchmark("nextProbablePrime()", PrimeBenchmark::methodNextPrime);
         }
-        if (all || args[0].equalsIgnoreCase("fastgcd")) {
+        if (args.length == 0 || args[0].equalsIgnoreCase("fastgcd")) {
             benchmark("Fast GCD Filter + Miller-Rabin", PrimeBenchmark::methodFastGcd);
         }
     }
@@ -72,33 +66,28 @@ public class PrimeBenchmark {
         System.out.println("--------------------------------------------------");
     }
 
-    // 1. The Gold Standard
     static BigInteger methodProbablePrime() {
         return BigInteger.probablePrime(BIT_LENGTH, random);
     }
 
-    // 2. The Linear Scanner (Fastest, but slightly biased mathematically)
     static BigInteger methodNextPrime() {
         BigInteger start = new BigInteger(BIT_LENGTH, random)
                 .setBit(BIT_LENGTH - 1);
         return start.nextProbablePrime();
     }
 
-    // 3. The Custom Optimized Sieve
     static BigInteger methodFastGcd() {
         while (true) {
-            // Generate odd number with exact bit length
             BigInteger candidate = new BigInteger(BIT_LENGTH, random)
                     .setBit(BIT_LENGTH - 1)
                     .setBit(0);
 
-            // Fast filter: If GCD isn't 1, it shares a factor with our small primes
+            // A candidate sharing a factor with the small primes is composite
             if (!candidate.gcd(SMALL_PRIME_PRODUCT).equals(BigInteger.ONE)) {
                 continue;
             }
 
-            // 40 rounds of Miller-Rabin is industry standard for crypto-safety.
-            // 100 rounds is unnecessary for numbers > 1000 bits.
+            // 40 rounds is sufficient for 6300-bit numbers.
             if (candidate.isProbablePrime(40)) {
                 return candidate;
             }
